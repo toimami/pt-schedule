@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>スタレゾ固定パーティー予定共有 (Firebase連携版)</title>
+  <style>
+    :root {
+      --bg-color: #f4f6f9;
+      --card-bg: #ffffff;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --border: #e2e8f0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-color);
+      color: #333;
+      margin: 0;
+      padding: 15px;
+      user-select: none;
+    }
+
+    h1 { font-size: 1.4rem; margin-bottom: 10px; color: #1e293b; }
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    .guide-box {
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      border-radius: 8px;
+      padding: 12px 15px;
+      margin-bottom: 15px;
+      font-size: 13px;
+    }
+    .guide-box summary { font-weight: bold; color: #3730a3; cursor: pointer; }
+    .guide-box ol { margin: 8px 0 0 20px; padding: 0; }
+    .guide-box li { margin-bottom: 4px; color: #312e81; }
+
+    .panel {
+      background: var(--card-bg);
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      margin-bottom: 15px;
+    }
+
+    .form-group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    select, button {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+    button:hover { background: #2563eb; }
+    button.btn-success { background: var(--success); }
+    button.btn-success:hover { background: #059669; }
+
+    .mode-tabs { display: flex; gap: 10px; margin-bottom: 10px; }
+    .tab-btn { background: #e2e8f0; color: #475569; }
+    .tab-btn.active { background: #1e293b; color: white; }
+
+    .summary-box {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+    .summary-card {
+      background: var(--card-bg);
+      padding: 12px;
+      border-radius: 8px;
+      border-left: 4px solid var(--primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .summary-card.all-ok { border-left-color: var(--success); }
+    .summary-card.almost-ok { border-left-color: var(--warning); }
+    .summary-card h4 { margin: 0 0 5px 0; font-size: 14px; }
+    .summary-list {
+      max-height: 100px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: #475569;
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .news-box {
+      background: #eff6ff;
+      border-left: 4px solid var(--primary);
+      padding: 10px 15px;
+      margin-bottom: 15px;
+      border-radius: 0 6px 6px 0;
+      max-height: 80px;
+      overflow-y: auto;
+      font-size: 12px;
+    }
+    .news-box h3 { margin: 0 0 5px 0; font-size: 13px; color: #1e3a8a; }
+    .news-list { list-style: none; padding: 0; margin: 0; }
+
+    .grid-wrapper {
+      overflow-x: auto;
+      background: var(--card-bg);
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      padding: 10px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 70px repeat(22, minmax(60px, 1fr));
+      gap: 1px;
+      background: #cbd5e1;
+      border: 1px solid #cbd5e1;
+    }
+    .cell {
+      background: #fff;
+      padding: 6px 2px;
+      text-align: center;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      touch-action: none;
+    }
+    .cell.header { background: #f1f5f9; font-weight: bold; color: #475569; position: sticky; top: 0; z-index: 2; }
+    .cell.header.today { background: #dbeafe; color: #1d4ed8; }
+    .cell.time-header { position: sticky; left: 0; z-index: 3; background: #f1f5f9; font-weight: bold; }
+
+    .cell.slot.editing-selected { background: #60a5fa !important; color: white; font-weight: bold; }
+    .cell.overlap-0 { background: #ffffff; }
+    .cell.overlap-low { background: #f1f5f9; color: #64748b; }
+    .cell.overlap-mid { background: #bfdbfe; color: #1e3a8a; }
+    .cell.overlap-almost { background: #fef08a; color: #854d0e; font-weight: bold; }
+    .cell.overlap-all { background: #10b981; color: white; font-weight: bold; }
+
+    .tooltip {
+      visibility: hidden;
+      position: absolute;
+      bottom: 105%;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: #1e293b;
+      color: #fff;
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      white-space: nowrap;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .cell:hover .tooltip { visibility: visible; opacity: 1; }
+
+    .member-status { display: flex; gap: 8px; margin-top: 10px; font-size: 12px; flex-wrap: wrap; }
+    .badge { padding: 2px 8px; border-radius: 12px; background: #e2e8f0; }
+    .badge.active { background: #86efac; color: #14532d; }
+    
+    .sync-status { font-size: 11px; color: #64748b; margin-top: 5px; }
+  </style>
+
+  <!-- Firebase SDK (Version 9+ Compat Mode) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<div class="container">
+  <h1>スタレゾ固定パーティー予定共有</h1>
+
+  <!-- 初めて使う人向けガイド -->
+  <details class="guide-box" open>
+    <summary>🔰 初めて使う方へ（使い方ガイド）</summary>
+    <ol>
+      <li><strong>予定の入力:</strong> 上部の「自分の予定を入力・編集する」タブをクリックします。</li>
+      <li><strong>認証:</strong> 自分の「名前」と担当する「ロール（T/D/H）」を選択します。</li>
+      <li><strong>選択:</strong> 空いている時間帯をドラッグ（または指でなぞる）して<b>青色</b>にします。</li>
+      <li><strong>保存:</strong> 「予定を保存する」ボタンを押すと同期完了です！全員の画面に即時反映されます。</li>
+    </ol>
+  </details>
+
+  <!-- お知らせ・更新履歴 -->
+  <div class="news-box">
+    <h3>📢 更新履歴</h3>
+    <ul class="news-list" id="newsList"></ul>
+  </div>
+
+  <!-- 自動抽出・Discord通知エリア -->
+  <div class="summary-box">
+    <div class="summary-card all-ok">
+      <h4>🎉 全員揃う日時（候補）</h4>
+      <ul class="summary-list" id="listAllOk">
+        <li>集計中...</li>
+      </ul>
+    </div>
+
+    <div class="summary-card almost-ok">
+      <h4>⚡ あと1人で揃う日時（調整候補）</h4>
+      <ul class="summary-list" id="listAlmostOk">
+        <li>集計中...</li>
+      </ul>
+    </div>
+
+    <div class="summary-card">
+      <h4>💬 Discord用テキスト生成</h4>
+      <p style="font-size:11px; color:#64748b; margin:0 0 8px 0;">ワンクリックで状況をコピペ用テキストに変換します。</p>
+      <button class="btn-success" onclick="copyDiscordText()">Discord用告知文をコピー</button>
+    </div>
+  </div>
+
+  <!-- 操作パネル -->
+  <div class="panel">
+    <div class="mode-tabs">
+      <button class="tab-btn active" id="btnViewMode" onclick="switchMode('view')">全体スケジュールを見る</button>
+      <button class="tab-btn" id="btnEditMode" onclick="switchMode('edit')">自分の予定を入力・編集する</button>
+    </div>
+
+    <div class="form-group" id="authArea" style="display: none;">
+      <label>名前:
+        <select id="userSelect">
+          <option value="">選択してください</option>
+          <option value="アメリタット">アメリタット</option>
+          <option value="黒夜">黒夜</option>
+          <option value="といまみ">といまみ</option>
+          <option value="エマ">エマ</option>
+          <option value="yori">yori</option>
+        </select>
+      </label>
+
+      <label>担当ロール:
+        <select id="roleSelect">
+          <option value="">選択してください</option>
+          <option value="T">T (タンク)</option>
+          <option value="D">D (アタッカー)</option>
+          <option value="H">H (ヒーラー)</option>
+        </select>
+      </label>
+
+      <button onclick="saveSchedule()">予定を保存する</button>
+    </div>
+
+    <div class="member-status" id="memberStatusArea"></div>
+    <div class="sync-status" id="syncStatus">通信状態: 接続中...</div>
+  </div>
+
+  <!-- カレンダーグリッド -->
+  <div class="grid-wrapper">
+    <div class="grid" id="scheduleGrid"></div>
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // 1. Firebaseの設定
+  // ==========================================
+  const firebaseConfig = {
+    apiKey: "AIzaSyDEQvTBvW26CkXnk2dVyt6V2J2mohXsccY",
+    authDomain: "bpsr-premade-pt-schedule.firebaseapp.com",
+    databaseURL: "https://bpsr-premade-pt-schedule-default-rtdb.firebaseio.com",
+    projectId: "bpsr-premade-pt-schedule",
+    storageBucket: "bpsr-premade-pt-schedule.firebasestorage.app",
+    messagingSenderId: "373123439517",
+    appId: "1:373123439517:web:a7ada4a01a2a2016daed74",
+    measurementId: "G-BZM2F9BV4M"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const database = firebase.database();
+
+  // ==========================================
+  // 2. メンバー・ロール認証設定
+  // ==========================================
+  const MEMBERS = ["アメリタット", "黒夜", "といまみ", "エマ", "yori"];
+  const MEMBER_ROLES = {
+    "アメリタット": "T",
+    "黒夜": "D",
+    "といまみ": "D",
+    "エマ": "H",
+    "yori": "H"
+  };
+
+  let currentMode = 'view';
+  let isMouseDown = false;
+  let dragSelectState = true;
+
+  let db = {};       // 予定データ
+  let roles = {};    // ロールデータ
+  let logs = [];
+
+  const dates = [];
+  const today = new Date();
+  for (let i = -7; i <= 14; i++) {
+    const d = new Date();
+    d.setDate(today.getDate() + i);
+    dates.push(d);
+  }
+
+  // ==========================================
+  // 3. リアルタイム通信の初期化
+  // ==========================================
+  window.onload = () => {
+    database.ref('schedules').on('value', (snapshot) => {
+      db = snapshot.val() || {};
+      renderGrid();
+      updateMemberStatus();
+      document.getElementById("syncStatus").innerText = "通信状態: 同期完了 (" + getFormattedNow() + ")";
+    });
+
+    database.ref('roles').on('value', (snapshot) => {
+      roles = snapshot.val() || {};
+      renderGrid();
+      updateMemberStatus();
+    });
+
+    database.ref('logs').on('value', (snapshot) => {
+      logs = snapshot.val() || [{ time: getFormattedNow(), msg: "システムが開始されました。" }];
+      renderLogs();
+    });
+
+    window.addEventListener('mouseup', () => isMouseDown = false);
+    window.addEventListener('touchend', () => isMouseDown = false);
+  };
+
+  function renderGrid() {
+    const grid = document.getElementById("scheduleGrid");
+    grid.innerHTML = "";
+
+    grid.appendChild(createCell("時間", "header time-header"));
+    dates.forEach(d => {
+      const isToday = d.toDateString() === today.toDateString();
+      const dayOfWeek = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+      const label = `${d.getMonth()+1}/${d.getDate()}(${dayOfWeek})`;
+      grid.appendChild(createCell(label, `header ${isToday ? 'today' : ''}`));
+    });
+
+    const currentUser = document.getElementById("userSelect").value;
+    const userSelectedSlots = (currentUser && db[currentUser]) ? db[currentUser] : [];
+
+    const allOkSlots = [];
+    const almostOkSlots = [];
+
+    for (let h = 0; h < 24; h++) {
+      const timeLabel = `${String(h).padStart(2, '0')}:00`;
+      grid.appendChild(createCell(timeLabel, "cell time-header"));
+
+      dates.forEach(d => {
+        const slotKey = `${formatDateKey(d)}_${h}`;
+        const cell = createCell("", "slot");
+        cell.dataset.key = slotKey;
+
+        const dayOfWeek = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+        const displayTime = `${d.getMonth()+1}/${d.getDate()}(${dayOfWeek}) ${String(h).padStart(2, '0')}:00`;
+
+        if (currentMode === 'edit') {
+          if (userSelectedSlots.includes(slotKey)) {
+            cell.classList.add("editing-selected");
+            cell.innerText = "選択中";
+          }
+          cell.onmousedown = (e) => startDrag(cell, e);
+          cell.onmouseenter = () => continueDrag(cell);
+          cell.ontouchstart = (e) => startDragTouch(cell, e);
+          cell.ontouchmove = (e) => continueDragTouch(e);
+        } else {
+          const availableUsers = MEMBERS.filter(m => db[m] && db[m].includes(slotKey));
+          const count = availableUsers.length;
+
+          if (count === MEMBERS.length && count > 0) {
+            cell.classList.add("overlap-all");
+            cell.innerText = "全員OK";
+            allOkSlots.push(displayTime);
+          } else if (count === MEMBERS.length - 1 && count > 0) {
+            cell.classList.add("overlap-almost");
+            cell.innerText = "あと1人";
+            const missingUser = MEMBERS.find(m => !availableUsers.includes(m));
+            almostOkSlots.push(`${displayTime} (不参加: ${missingUser})`);
+          } else if (count > 0) {
+            cell.classList.add(count >= 3 ? "overlap-mid" : "overlap-low");
+            cell.innerText = `${count}/${MEMBERS.length}`;
+          }
+
+          const userDetails = availableUsers.map(m => `${m}[${roles[m] || '未設定'}]`).join(', ');
+          const tooltip = document.createElement("div");
+          tooltip.className = "tooltip";
+          tooltip.innerText = count > 0 ? `空き: ${userDetails}` : "空きなし";
+          cell.appendChild(tooltip);
+        }
+
+        grid.appendChild(cell);
+      });
+    }
+
+    if (currentMode === 'view') {
+      updateSummaryLists(allOkSlots, almostOkSlots);
+    }
+  }
+
+  function updateSummaryLists(allOk, almostOk) {
+    const listAll = document.getElementById("listAllOk");
+    const listAlmost = document.getElementById("listAlmostOk");
+
+    listAll.innerHTML = allOk.length > 0
+      ? allOk.map(s => `<li>${s}</li>`).join('')
+      : '<li>全員揃う時間帯はまだありません</li>';
+
+    listAlmost.innerHTML = almostOk.length > 0
+      ? almostOk.map(s => `<li>${s}</li>`).join('')
+      : '<li>候補はありません</li>';
+  }
+
+  function copyDiscordText() {
+    const allOkElements = Array.from(document.querySelectorAll("#listAllOk li")).map(el => el.innerText);
+    const hasValidAllOk = allOkElements.length > 0 && !allOkElements[0].includes("まだありません");
+
+    let text = "【スタレゾ固定】スケジュール共有更新のお知らせ 🎮\n\n";
+    
+    if (hasValidAllOk) {
+      text += "✨ **全員揃うおすすめ日時:**\n";
+      allOkElements.forEach(item => text += `・${item}\n`);
+    } else {
+      text += "現在、全員揃う日時は調整中です。\n";
+    }
+
+    text += "\n詳細はWebサイトで確認・入力をお願いします！";
+
+    navigator.clipboard.writeText(text).then(() => {
+      alert("Discord用の通知テキストをクリップボードにコピーしました！\nそのままDiscordに貼り付け（Ctrl+V）できます。");
+    }).catch(() => {
+      alert("コピーに失敗しました。");
+    });
+  }
+
+  function startDrag(cell, e) {
+    e.preventDefault();
+    isMouseDown = true;
+    dragSelectState = !cell.classList.contains("editing-selected");
+    toggleCell(cell, dragSelectState);
+  }
+
+  function continueDrag(cell) {
+    if (isMouseDown) toggleCell(cell, dragSelectState);
+  }
+
+  function startDragTouch(cell, e) {
+    isMouseDown = true;
+    dragSelectState = !cell.classList.contains("editing-selected");
+    toggleCell(cell, dragSelectState);
+  }
+
+  function continueDragTouch(e) {
+    if (!isMouseDown) return;
+    const touch = e.touches[0];
+    const targetCell = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (targetCell && targetCell.classList.contains("slot")) {
+      toggleCell(targetCell, dragSelectState);
+    }
+  }
+
+  function toggleCell(cell, select) {
+    if (select) {
+      cell.classList.add("editing-selected");
+      cell.innerText = "選択中";
+    } else {
+      cell.classList.remove("editing-selected");
+      cell.innerText = "";
+    }
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    document.getElementById("btnViewMode").classList.toggle("active", mode === 'view');
+    document.getElementById("btnEditMode").classList.toggle("active", mode === 'edit');
+    document.getElementById("authArea").style.display = mode === 'edit' ? 'flex' : 'none';
+    renderGrid();
+  }
+
+  function saveSchedule() {
+    const user = document.getElementById("userSelect").value;
+    const role = document.getElementById("roleSelect").value;
+
+    if (!user) return alert("名前を選択してください。");
+    if (!role) return alert("担当ロールを選択してください。");
+
+    // 名前とロールの一致検証
+    if (MEMBER_ROLES[user] !== role) {
+      return alert("エラー: 名前と担当ロールの組み合わせが一致しません。正しいロールを選択してください。");
+    }
+
+    const selectedCells = document.querySelectorAll(".cell.slot.editing-selected");
+    const selectedKeys = Array.from(selectedCells).map(c => c.dataset.key);
+
+    // Firebaseへの保存
+    database.ref('schedules/' + user).set(selectedKeys);
+    database.ref('roles/' + user).set(role);
+
+    const logMsg = `${user} (${role}) がスケジュールを更新しました。`;
+    const newLogs = [{ time: getFormattedNow(), msg: logMsg }, ...logs].slice(0, 10);
+    database.ref('logs').set(newLogs);
+
+    alert(`${user} さんの予定を保存しました！`);
+    switchMode('view');
+  }
+
+  function createCell(text, className) {
+    const div = document.createElement("div");
+    div.className = `cell ${className}`;
+    div.innerText = text;
+    return div;
+  }
+
+  function formatDateKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function getFormattedNow() {
+    const now = new Date();
+    return `${now.getMonth()+1}/${now.getDate()} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  }
+
+  function renderLogs() {
+    const list = document.append ? document.getElementById("newsList") : null;
+    if (list) list.innerHTML = logs.map(l => `<li><small>[${l.time}]</small> ${l.msg}</li>`).join('');
+  }
+
+  function updateMemberStatus() {
+    const area = document.getElementById("memberStatusArea");
+    area.innerHTML = "入力状態: " + MEMBERS.map(m => {
+      const hasData = db[m] && db[m].length > 0;
+      const roleStr = roles[m] ? `(${roles[m]})` : '';
+      return `<span class="badge ${hasData ? 'active' : ''}">${m}${roleStr}: ${hasData ? '入力済' : '未入力'}</span>`;
+    }).join(' ');
+  }
+
+  document.getElementById("userSelect").addEventListener("change", () => {
+    if (currentMode === 'edit') renderGrid();
+  });
+</script>
+
+</body>
+</html>
