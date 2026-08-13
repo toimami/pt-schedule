@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- 検索エンジンに登録させない設定 -->
+  <meta name="robots" content="noindex, nofollow">
   <title>スタレゾ固定パーティー予定共有 (Firebase連携版)</title>
   <style>
     :root {
@@ -21,6 +23,22 @@
       margin: 0;
       padding: 15px;
       user-select: none;
+    }
+
+    /* アクセス制限時の表示 */
+    #accessDenied {
+      display: none;
+      text-align: center;
+      padding: 50px 20px;
+      background: var(--card-bg);
+      border-radius: 8px;
+      max-width: 500px;
+      margin: 50px auto;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    #appContent {
+      display: none; /* 初期状態では非表示 */
     }
 
     h1 { font-size: 1.4rem; margin-bottom: 10px; color: #1e293b; }
@@ -177,7 +195,14 @@
 </head>
 <body>
 
-<div class="container">
+<!-- アクセス拒否時の画面 -->
+<div id="accessDenied">
+  <h2>🔒 アクセス制限</h2>
+  <p>このページを閲覧する権限がありません。<br>正しいアクセス用URLからお入りください。</p>
+</div>
+
+<!-- アプリ本体画面 -->
+<div class="container" id="appContent">
   <h1>スタレゾ固定パーティー予定共有</h1>
 
   <!-- 初めて使う人向けガイド -->
@@ -262,6 +287,30 @@
 </div>
 
 <script>
+  // ==========================================
+  // URLアクセス認証設定
+  // 末尾に "?key=secret" がついている場合のみアクセスを許可
+  // ==========================================
+  const SECRET_KEY = "secret"; // 変更したい場合はここを好きな英数字に変えられます
+
+  function checkAccess() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const key = urlParams.get('key');
+    
+    if (key === SECRET_KEY) {
+      document.getElementById("appContent").style.display = "block";
+      return true;
+    } else {
+      document.getElementById("accessDenied").style.display = "block";
+      return false;
+    }
+  }
+
+  // アクセス権限がない場合は処理をストップ
+  if (!checkAccess()) {
+    throw new Error("Access Denied");
+  }
+
   // ==========================================
   // 1. Firebaseの設定
   // ==========================================
@@ -529,7 +578,7 @@
   }
 
   function renderLogs() {
-    const list = document.append ? document.getElementById("newsList") : null;
+    const list = document.getElementById("newsList");
     if (list) list.innerHTML = logs.map(l => `<li><small>[${l.time}]</small> ${l.msg}</li>`).join('');
   }
 
